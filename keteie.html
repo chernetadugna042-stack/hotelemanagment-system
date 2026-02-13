@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Advanced Hotel Management System PRO</title>
+<style>
+body { font-family: Arial; margin:0; background:#f4f4f4; }
+.box { max-width:1100px; margin:20px auto; background:white; padding:20px; border-radius:10px; box-shadow:0 0 10px rgba(0,0,0,0.1); }
+h2 { text-align:center; }
+input, select, button { width:100%; padding:8px; margin:6px 0; }
+button { background:#007bff; color:white; border:none; cursor:pointer; }
+button:hover { background:#0056b3; }
+.logout { background:red; }
+table { width:100%; border-collapse:collapse; margin-top:10px; }
+th,td { border:1px solid #ddd; padding:6px; text-align:center; }
+th { background:#007bff; color:white; }
+.stats { background:#28a745; color:white; padding:10px; margin:5px 0; border-radius:5px; }
+.alert { background:orange; color:white; padding:10px; margin:5px 0; border-radius:5px; }
+</style>
+</head>
+<body>
+
+<div class="box" id="loginPage">
+<h2>Admin Login</h2>
+<input type="text" id="username" placeholder="Username">
+<input type="password" id="password" placeholder="Password">
+<button onclick="login()">Login</button>
+</div>
+
+<div class="box" id="dashboard" style="display:none;">
+<h2>Hotel Dashboard PRO</h2>
+<button class="logout" onclick="logout()">Logout</button>
+
+<div id="salaryNotification"></div>
+
+<h3>Add Worker</h3>
+<input type="text" id="workerName" placeholder="Worker Name">
+<input type="number" id="workerSalary" placeholder="Monthly Salary">
+<button onclick="addWorker()">Add Worker</button>
+
+<h3>Worker List</h3>
+<table>
+<thead>
+<tr>
+<th>Name</th>
+<th>Salary</th>
+<th>Last Paid</th>
+<th>Action</th>
+</tr>
+</thead>
+<tbody id="workerTable"></tbody>
+</table>
+
+<h3>Salary Payment History</h3>
+<table>
+<thead>
+<tr>
+<th>Worker</th>
+<th>Amount</th>
+<th>Date</th>
+</tr>
+</thead>
+<tbody id="salaryHistoryTable"></tbody>
+</table>
+
+<h3>Booking Revenue</h3>
+<input type="number" id="bookingAmount" placeholder="Booking Revenue">
+<button onclick="addBooking()">Add Revenue</button>
+
+<h3>Other Expense</h3>
+<input type="number" id="expenseAmount" placeholder="Expense Amount">
+<button onclick="addExpense()">Add Expense</button>
+
+<h3>Financial Summary</h3>
+<div class="stats" id="financeStats"></div>
+
+<button onclick="exportCSV()">Export Report (CSV)</button>
+
+</div>
+
+<script>
+let workers = JSON.parse(localStorage.getItem("workers")) || [];
+let salaryHistory = JSON.parse(localStorage.getItem("salaryHistory")) || [];
+let revenues = JSON.parse(localStorage.getItem("revenues")) || [];
+let expenses = JSON.parse(localStorage.getItem("expenses")) || [];
+
+function saveAll(){
+localStorage.setItem("workers", JSON.stringify(workers));
+localStorage.setItem("salaryHistory", JSON.stringify(salaryHistory));
+localStorage.setItem("revenues", JSON.stringify(revenues));
+localStorage.setItem("expenses", JSON.stringify(expenses));
+}
+
+function login(){
+if(username.value==="admin" && password.value==="admin@2026"){
+loginPage.style.display="none";
+dashboard.style.display="block";
+updateDashboard();
+checkLastDayAndAutoPay();
+}else alert("Wrong login!");
+}
+
+function logout(){
+loginPage.style.display="block";
+dashboard.style.display="none";
+}
+
+function addWorker(){
+if(workerName.value==="" || workerSalary.value==="") return;
+
+workers.push({
+name: workerName.value,
+salary: parseInt(workerSalary.value),
+lastPaid: "Not Paid"
+});
+
+workerName.value="";
+workerSalary.value="";
+saveAll();
+updateDashboard();
+}
+
+function paySalary(index){
+let today = new Date().toLocaleDateString();
+let worker = workers[index];
+
+worker.lastPaid = today;
+
+salaryHistory.push({
+name: worker.name,
+amount: worker.salary,
+date: today
+});
+
+expenses.push(worker.salary);
+
+saveAll();
+updateDashboard();
+alert("Salary Paid Successfully!");
+}
+
+function checkLastDayAndAutoPay(){
+let today = new Date();
+let tomorrow = new Date(today);
+tomorrow.setDate(today.getDate()+1);
+
+if(tomorrow.getDate()===1){
+salaryNotification.innerHTML =
+"<div class='alert'>Last day of month! Salaries automatically processed.</div>";
+
+workers.forEach((worker,index)=>{
+paySalary(index);
+});
+}
+}
+
+function addBooking(){
+if(bookingAmount.value==="") return;
+revenues.push(parseInt(bookingAmount.value));
+bookingAmount.value="";
+saveAll();
+updateDashboard();
+}
+
+function addExpense(){
+if(expenseAmount.value==="") return;
+expenses.push(parseInt(expenseAmount.value));
+expenseAmount.value="";
+saveAll();
+updateDashboard();
+}
+
+function updateDashboard(){
+
+workerTable.innerHTML="";
+workers.forEach((worker,index)=>{
+workerTable.innerHTML += `
+<tr>
+<td>${worker.name}</td>
+<td>$${worker.salary}</td>
+<td>${worker.lastPaid}</td>
+<td><button onclick="paySalary(${index})">Pay</button></td>
+</tr>`;
+});
+
+salaryHistoryTable.innerHTML="";
+salaryHistory.forEach(record=>{
+salaryHistoryTable.innerHTML += `
+<tr>
+<td>${record.name}</td>
+<td>$${record.amount}</td>
+<td>${record.date}</td>
+</tr>`;
+});
+
+let totalRevenue = revenues.reduce((a,b)=>a+b,0);
+let totalExpense = expenses.reduce((a,b)=>a+b,0);
+let profit = totalRevenue - totalExpense;
+
+financeStats.innerHTML =
+"Total Revenue: $" + totalRevenue +
+" | Total Expense: $" + totalExpense +
+" | Net Profit: $" + profit;
+}
+
+function exportCSV(){
+let csv = "Worker,Amount,Date\n";
+salaryHistory.forEach(r=>{
+csv += r.name + "," + r.amount + "," + r.date + "\n";
+});
+
+let blob = new Blob([csv], { type: 'text/csv' });
+let link = document.createElement("a");
+link.href = URL.createObjectURL(blob);
+link.download = "salary_report.csv";
+link.click();
+}
+
+updateDashboard();
+</script>
+
+</body>
+</html>
